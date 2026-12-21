@@ -206,6 +206,8 @@ interface AppContextType {
   // Catalog State
   categories: Category[];
   createCategory: (name: string) => Promise<Category>;
+  catalogScope: 'outlet' | 'web';
+  setCatalogScope: (scope: 'outlet' | 'web') => void;
   catalogLoading: boolean;
   catalogError: string;
   setCategoryArchived: (id: string, archived: boolean) => void;
@@ -721,7 +723,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   // Persisted catalog: backend snapshots and live invalidation.
-  const { categories, products, setProducts, timePricingSchedules, catalogLoading, catalogError,
+  const { catalogScope, setCatalogScope, categories, products, setProducts, timePricingSchedules, catalogLoading, catalogError,
     createCategory, setCategoryArchived, deleteCategory, saveTimePricing, deleteTimePricing, toggleTimePricing,
     createProduct, updateProductFull, deleteProduct, toggleProductAvailability } = useCatalog(currentOutlet.id, activePortal, isTableOrderMode, (toast) => addToast(toast));
   const [draftChangesCount, setDraftChangesCount] = useState(0);
@@ -2657,7 +2659,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setCurrentOutlet,
         fulfillmentType,
         setFulfillmentType,
-        categories, catalogLoading, catalogError, createCategory, setCategoryArchived, deleteCategory, saveTimePricing, deleteTimePricing,
+        catalogScope, setCatalogScope, categories, catalogLoading, catalogError, createCategory, setCategoryArchived, deleteCategory, saveTimePricing, deleteTimePricing,
         products,
         draftChangesCount,
         toggleProductAvailability,

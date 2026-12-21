@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Category, Product, TimePricingSchedule } from '../types';
 import { apiClient, extractErrorMessage, normalizeOutletId } from '../lib/api';
 import { authStorage } from '../lib/authStorage';
-import { catalogPath, fromCategory, fromProduct, fromSchedule, productPayload, schedulePayload, menuSocket } from '../lib/catalogApi';
+import { catalogPath as baseCatalogPath, fromCategory, fromProduct, fromSchedule, productPayload, schedulePayload, menuSocket } from '../lib/catalogApi';
 
 export function useCatalog(outletId: string, portal: string, tableMode: boolean, notify: (toast: any) => void) {
+  const [catalogScope, setCatalogScope] = useState<'outlet' | 'web'>('outlet');
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [timePricingSchedules, setTimePricingSchedules] = useState<TimePricingSchedule[]>([]);
@@ -21,11 +22,14 @@ export function useCatalog(outletId: string, portal: string, tableMode: boolean,
   const management = isManagementPortal && !!authStorage.getAccessToken();
   const channel = portal === 'kiosk' ? 'kiosk' : portal === 'staff' || portal === 'admin' || isManagementPortal ? 'pos' : (tableMode || portal === 'table-qr') ? 'qr' : 'web';
 
+  const sharedMenu = management && catalogScope === 'web';
+  const catalogPath = (path: string, outlet: string) => baseCatalogPath(path, outlet) + (sharedMenu ? '&menu_scope=web' : '');
+
   // Normalize outlet ID: extracts numeric ID or defaults to "1"
   const effectiveOutletId = normalizeOutletId(outletId);
   const activeScope = useRef(effectiveOutletId); activeScope.current = effectiveOutletId;
   const validOutlet = /^\d+$/.test(effectiveOutletId);
-  const snapshotScope = `${effectiveOutletId}:${management}:${channel}:${authVersion}`;
+  const snapshotScope = `${effectiveOutletId}:${management}:${channel}:${authVersion}:${sharedMenu}`;
 
   useEffect(() => {
     const changed = () => setAuthVersion(v => v + 1);
@@ -54,13 +58,11 @@ export function useCatalog(outletId: string, portal: string, tableMode: boolean,
         const rawCategories = Array.isArray(data?.categories) ? data.categories : [];
         const nextCategories = rawCategories.map(fromCategory);
         setCategories(prev => {
-          const fetchedIds = new Set(nextCategories.map(c => String(c.id)));
-          const pending = prev.filter(c => !c.isArchived && !fetchedIds.has(String(c.id)));
-          return [...nextCategories, ...pending];
+          return nextCategories;
         });
         setProducts(nextProducts);
         const rawSchedules = Array.isArray(data?.schedules) ? data.schedules : [];
-        setTimePricingSchedules(management ? rawSchedules.map((s: any) => fromSchedule(s, effectiveOutletId, nextProducts)) : []);
+        setTimePricingSchedules(management && !sharedMenu ? rawSchedules.map((s: any) => fromSchedule(s, effectiveOutletId, nextProducts)) : []);
         lastSnapshot.current = { scope: snapshotScope, body };
       }
       setError('');
@@ -74,7 +76,7 @@ export function useCatalog(outletId: string, portal: string, tableMode: boolean,
       setError(extractErrorMessage(error));
       clearTimeout(deadline.current);
     } finally { if (seq === sequence.current) setLoading(false); }
-  }, [effectiveOutletId, management, channel, validOutlet, snapshotScope]);
+  }, [effectiveOutletId, management, channel, validOutlet, snapshotScope, sharedMenu]);
 
   reloadRef.current = reload;
 
@@ -212,10 +214,17 @@ export function useCatalog(outletId: string, portal: string, tableMode: boolean,
       }
     });
   };
-  const createProduct = async (product: Omit<Product, 'id'>) => fromProduct(await mutate(async () => apiClient.post(catalogPath('products/', effectiveOutletId), await productPayload(product, effectiveOutletId))));
-  const updateProductFull = async (id: string, product: Partial<Product>) => { await mutate(async () => apiClient.patch(catalogPath(`products/${id}/`, effectiveOutletId), await productPayload(product, effectiveOutletId))); };
+  const payload = async (product: Partial<Product>) => {
+    const data = await productPayload(product, effectiveOutletId);
+    if (sharedMenu) { delete data.recipe_ingredients; delete data.linked_inventory_item; }
+    return data;
+  };
+  const createProduct = async (product: Omit<Product, 'id'>) => fromProduct(await mutate(async () => apiClient.post(catalogPath('products/', effectiveOutletId), await payload(product))));
+  const updateProductFull = async (id: string, product: Partial<Product>) => { await mutate(async () => apiClient.patch(catalogPath(`products/${id}/`, effectiveOutletId), await payload(product))); };
   const deleteProduct = (id: string) => quiet(() => apiClient.delete(catalogPath(`products/${id}/`, effectiveOutletId)));
-  const toggleProductAvailability = (id: string) => quiet(() => apiClient.post(catalogPath(`outlets/me/products/${id}/toggle-stock/`, effectiveOutletId), { is_available: !products.find(p => p.id === id)?.isAvailable }));
+  const toggleProductAvailability = (id: string) => sharedMenu
+    ? quiet(() => apiClient.patch(catalogPath(`products/${id}/`, effectiveOutletId), { is_available: !products.find(p => p.id === id)?.isAvailable }))
+    : quiet(() => apiClient.post(catalogPath(`outlets/me/products/${id}/toggle-stock/`, effectiveOutletId), { is_available: !products.find(p => p.id === id)?.isAvailable }));
   const saveTimePricing = async (schedule: TimePricingSchedule) => {
     await mutate(() => timePricingSchedules.some(s => s.id === schedule.id)
       ? apiClient.patch(catalogPath(`schedules/${schedule.id}/`, effectiveOutletId), schedulePayload(schedule))
@@ -224,7 +233,7 @@ export function useCatalog(outletId: string, portal: string, tableMode: boolean,
   const deleteTimePricing = (id: string) => quiet(() => apiClient.delete(catalogPath(`schedules/${id}/`, effectiveOutletId)));
   const toggleTimePricing = (id: string) => quiet(() => apiClient.patch(catalogPath(`schedules/${id}/`, effectiveOutletId), { is_active: !timePricingSchedules.find(s => s.id === id)?.isActive }));
   return {
-    categories, products, setProducts, timePricingSchedules, catalogLoading, catalogError, createCategory, setCategoryArchived, deleteCategory,
+    catalogScope, setCatalogScope, categories, products, setProducts, timePricingSchedules, catalogLoading, catalogError, createCategory, setCategoryArchived, deleteCategory,
     createProduct, updateProductFull, deleteProduct, toggleProductAvailability, saveTimePricing, deleteTimePricing, toggleTimePricing
   };
 }

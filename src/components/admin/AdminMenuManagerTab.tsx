@@ -30,6 +30,7 @@ import {
 import { CategorySelect } from "../common/CategorySelect";
 import { StaffTimePricing } from "../staff/StaffTimePricing";
 import { formatNPR } from "../../lib/utils";
+import { authStorage } from "../../lib/authStorage";
 import { inventoryApi } from "../../lib/inventoryApi";
 
 const SAMPLE_FOOD_PRESETS = [
@@ -44,7 +45,7 @@ const SAMPLE_FOOD_PRESETS = [
 export const AdminMenuManagerTab: React.FC = () => {
   const {
     products,
-    catalogLoading, catalogError,
+    catalogLoading, catalogError, catalogScope, setCatalogScope,
     categories,
     inventory,
     createProduct,
@@ -58,6 +59,10 @@ export const AdminMenuManagerTab: React.FC = () => {
     setCurrentOutlet,
     syncBackendInventory,
   } = useApp();
+
+  const backendUser = authStorage.getUser();
+  const canEditWebsite = !!backendUser?.is_superuser || ['RESTAURANT_OWNER', 'SUPERADMIN'].includes(backendUser?.role || '');
+  useEffect(() => () => setCatalogScope('outlet'), [setCatalogScope]);
 
   const [isSavingItem, setIsSavingItem] = useState(false);
   const [isSavingCombo, setIsSavingCombo] = useState(false);
@@ -98,6 +103,7 @@ export const AdminMenuManagerTab: React.FC = () => {
   // "combo_form" -> Add / Edit combo package page
   const [activeMainTab, setActiveMainTab] = useState<"items" | "combos" | "tiers">("items");
   const [viewMode, setViewMode] = useState<"list" | "item_form" | "combo_form">("list");
+  useEffect(() => { setViewMode("list"); setActiveMainTab("items"); }, [currentOutlet.id, catalogScope]);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
 
   // Quick Convert Modal State
@@ -1832,12 +1838,22 @@ export const AdminMenuManagerTab: React.FC = () => {
   // =============================================================
   return (
     <div className="space-y-2.5 font-sans text-xs pb-10">
+      <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-500">
+        {canEditWebsite && <select aria-label="Menu to manage" value={catalogScope}
+          onChange={event => setCatalogScope(event.target.value as 'outlet' | 'web')}
+          className="border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-1">
+          <option value="outlet">Outlet POS &amp; kiosk menu</option>
+          <option value="web">Shared website menu</option>
+        </select>}
+        <span>{catalogScope === 'web' ? 'Website changes apply across all outlets.' : `Changes apply to ${currentOutlet.name} POS and kiosk menu.`}</span>
+      </div>
       {/* Top Filter & Module Action Bar */}
       <div className="bg-white dark:bg-[#121214] border border-zinc-200 dark:border-zinc-800 p-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
         {/* Left: Main Tabs (Menu Items vs Packages & Combos) */}
         <div className="flex items-center gap-1 border border-zinc-200 dark:border-zinc-800 p-0.5 bg-zinc-100 dark:bg-zinc-900">
           <button
             type="button"
+            disabled={catalogScope === "web"}
             onClick={() => setActiveMainTab("tiers")}
             className={`px-3 py-1 text-xs font-black uppercase transition-colors ${
               activeMainTab === "tiers"

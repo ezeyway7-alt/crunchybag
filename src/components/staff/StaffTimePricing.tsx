@@ -6,7 +6,7 @@ import { formatNPR } from "../../lib/utils";
 import { Plus, Clock, Trash2, Edit3, Search, Sliders } from "lucide-react";
 
 const days: TimePricingSchedule["daysOfWeek"] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const channels: PricingChannel[] = ["web", "qr", "pos", "kiosk"];
+const channels: PricingChannel[] = ["qr", "pos", "kiosk"];
 
 export const StaffTimePricing: React.FC = () => {
   const {
@@ -35,7 +35,7 @@ export const StaffTimePricing: React.FC = () => {
         ? {
             ...s,
             adjustmentPercentage: s.adjustmentPercentage ?? -s.discountPercentage,
-            channels: s.channels ?? ["web", "qr", "pos", "kiosk"],
+            channels: (s.channels ?? channels).filter(channel => channels.includes(channel)),
           }
         : {
             id: crypto.randomUUID(),
@@ -48,7 +48,7 @@ export const StaffTimePricing: React.FC = () => {
             endTime: "19:00",
             adjustmentPercentage: -15,
             discountPercentage: 15,
-            channels: ["web"],
+            channels: ["pos", "kiosk"],
             isActive: true,
           }
     );
