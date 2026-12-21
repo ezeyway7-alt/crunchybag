@@ -1836,6 +1836,16 @@ export const AdminMenuManagerTab: React.FC = () => {
   // =============================================================
   // RENDER: CATALOG GRID (AT LEAST 4 IN A ROW, COMPACT MARGINS)
   // =============================================================
+  if (catalogError && !products.length) {
+    return <div role="alert" className="p-4 border border-red-300 text-red-600">
+      <p className="font-bold">Menu could not be loaded</p>
+      <p>{catalogError}</p>
+    </div>;
+  }
+  if (catalogLoading && !products.length) {
+    return <div role="status" className="p-4 text-zinc-500">Loading outlet menu...</div>;
+  }
+
   return (
     <div className="space-y-2.5 font-sans text-xs pb-10">
       <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-500">

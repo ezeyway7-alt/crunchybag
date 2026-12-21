@@ -45,6 +45,9 @@ export function useCatalog(outletId: string, portal: string, tableMode: boolean,
     try {
       const data = await apiClient.get<any>(catalogPath(management ? 'management/' : `menu/`, effectiveOutletId) + (management ? '' : `&channel=${channel}`), { skipAuth: !management && channel !== 'pos' });
       if (seq !== sequence.current) return;
+      if (!Array.isArray(data?.categories) || (management && !Array.isArray(data?.products))) {
+        throw new Error('The menu server returned an incomplete response. Please check that the menu backend is up to date.');
+      }
       const body = JSON.stringify(data);
       if (lastSnapshot.current?.scope !== snapshotScope || lastSnapshot.current.body !== body) {
         const rawProducts = management ? (data?.products || []) : (data?.categories || []).flatMap((c: any) => c?.products || []);
@@ -57,9 +60,7 @@ export function useCatalog(outletId: string, portal: string, tableMode: boolean,
         }
         const rawCategories = Array.isArray(data?.categories) ? data.categories : [];
         const nextCategories = rawCategories.map(fromCategory);
-        setCategories(prev => {
-          return nextCategories;
-        });
+        setCategories(nextCategories);
         setProducts(nextProducts);
         const rawSchedules = Array.isArray(data?.schedules) ? data.schedules : [];
         setTimePricingSchedules(management && !sharedMenu ? rawSchedules.map((s: any) => fromSchedule(s, effectiveOutletId, nextProducts)) : []);
