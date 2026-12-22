@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 let token = '', timer;
 async function request(path, method='GET') {
-  const response = await fetch(path,{method,headers:{Authorization:`Bearer ${token}`,...(method==='POST'?{'Content-Type':'application/json'}:{})},...(method==='POST'?{body:'{}'}:{})});
+  const response = await fetch(`.${path}`,{method,headers:{Authorization:`Bearer ${token}`,...(method==='POST'?{'Content-Type':'application/json'}:{})},...(method==='POST'?{body:'{}'}:{})});
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || 'Connection request failed.');
   return data;
