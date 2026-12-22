@@ -44,8 +44,13 @@ The recipient cannot be changed from a customer form or API payload.
    separate accounts; pair the account you want to send from.
 4. Wait for `connected`, open the customer test page, and submit. The customer
    stays on the page. The service sends the text order to the saved receiver.
-5. Check the receiver's WhatsApp. A returned message ID means submitted to
-   WhatsApp, not guaranteed delivery or reading. Keep the Node process running.
+5. Check the receiver's WhatsApp. A message ID alone stays **Delivery pending**.
+   The page checks receipts for up to a minute and distinguishes server acceptance,
+   device delivery, read receipts and reported failure. Keep the Node process running.
+   The authenticated owner page shows the full receiver, linked sender, recent
+   receipt states and recipient validation errors. Check both numbers carefully.
+   If sender and receiver are the same account, inspect its Message yourself chat;
+   use a separate sending account when testing incoming order notifications.
 
 Each message includes a TEST label, reference, table, customer name when entered,
 items, quantities, per-item preparation times, totals and notes. Prices are
@@ -72,6 +77,11 @@ for this local experiment, not a production session architecture.
   that browser tab. If a connection fails after a send might have happened, the
   result is marked unknown and is not resent automatically. Check the receiving
   phone before explicitly starting another order.
+- A receiver is checked through Baileys before sending. Receipt states are saved
+  with the local order ledger. The last 100 outgoing payloads are kept in memory
+  for Baileys' standard message retry callback; that retry cache does not survive
+  a restart. Historical messages sent before receipt tracking was installed do
+  not gain a reliable delivery status automatically.
 - Each service allows ten submission requests per minute for local testing.
 - To disconnect the linked sender, stop the service and remove its linked device
   from WhatsApp on the sending phone. Keep the session folder private.

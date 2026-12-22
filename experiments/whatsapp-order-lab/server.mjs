@@ -25,6 +25,8 @@ export function createLabServer({ mode = 'dry-run', recipient = '', dataDirector
       renameSync(ledger + '.tmp', ledger);
     }});
   let windowStarted = Date.now(), submissions = 0;
+  const receiptData = row => ({id:row.id,status:row.status,message:row.message,totalAmount:row.totalAmount,
+    deliveryStatus:row.deliveryStatus || (row.status === 'simulated' ? 'simulated' : 'pending')});
   const server = createServer(async (request, response) => {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Robots-Tag', 'noindex, nofollow');
@@ -46,16 +48,23 @@ export function createLabServer({ mode = 'dry-run', recipient = '', dataDirector
       if (request.method === 'GET' && url.pathname === '/api/menu') return json(200, {items:menu});
       if (request.method === 'GET' && url.pathname === '/api/status') return json(200, {...transport.status(),requiresAccessCode:!!publicOrigin});
       if (request.method === 'GET' && url.pathname === '/api/admin/status') return json(200, transport.adminStatus());
+      if (url.pathname === '/api/orders' || url.pathname.startsWith('/api/orders/')) {
+        if (publicOrigin) {
+          const supplied = Buffer.from(request.headers['x-lab-test-token'] || '');
+          const expected = Buffer.from(testToken);
+          if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected))
+            throw new LabError('Enter the test access code supplied by the restaurant owner.', 401);
+        }
+        if (request.method === 'GET' && url.pathname.startsWith('/api/orders/')) {
+          const row = service.find(url.pathname.slice('/api/orders/'.length),request.headers['idempotency-key']);
+          if (!row) throw new LabError('Test order not found for this submission key.',404);
+          return json(200,receiptData(row));
+        }
+      }
       if (request.method === 'POST') {
         if (!String(request.headers['content-type']).startsWith('application/json')) throw new LabError('Use a JSON request.', 415);
         if (url.pathname === '/api/admin/connect') { await transport.connect(); return json(202, transport.adminStatus()); }
         if (url.pathname === '/api/orders') {
-          if (publicOrigin) {
-            const supplied = Buffer.from(request.headers['x-lab-test-token'] || '');
-            const expected = Buffer.from(testToken);
-            if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected))
-              throw new LabError('Enter the test access code supplied by the restaurant owner.', 401);
-          }
           if (Date.now() - windowStarted > 60000) { windowStarted = Date.now(); submissions = 0; }
           if (++submissions > 10) throw new LabError('Test limit reached. Wait one minute before submitting again.', 429);
           const chunks = []; let size = 0;
@@ -68,7 +77,7 @@ export function createLabServer({ mode = 'dry-run', recipient = '', dataDirector
           try { input = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
           catch { throw new LabError('Invalid JSON.'); }
           const row = await service.submit(input, request.headers['idempotency-key']);
-          return json(200, {id:row.id, status:row.status, message:row.message, totalAmount:row.totalAmount});
+          return json(200, receiptData(row));
         }
       }
       const assets = {'/':'index.html', '/setup':'setup.html', '/app.js':'app.js', '/setup.js':'setup.js', '/style.css':'style.css'};

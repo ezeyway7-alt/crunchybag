@@ -49,6 +49,37 @@ async function start() {
     setInterval(status, 5000);
   } catch (error) { $('error').hidden = false; $('error').textContent = error.message; $('submit').disabled = true; }
 }
+let receiptTimer;
+function renderReceipt(data) {
+  $('order-form').hidden = true; $('receipt').hidden = false;
+  const labels = {
+    pending: ['Delivery pending.', 'A message ID was created, but WhatsApp has not confirmed delivery.'],
+    'server-ack': ['Accepted by WhatsApp. Delivery pending.', 'WhatsApp acknowledged this message. The receiving device has not confirmed delivery yet.'],
+    delivered: ['Delivered to the receiving device.', 'WhatsApp reported a delivery receipt.'],
+    read: ['Read on the receiving account.', 'WhatsApp reported a read receipt.'],
+    failed: ['WhatsApp reported a failure.', 'Check the owner setup page for recipient validation and send diagnostics.'],
+  };
+  const label = data.status === 'simulated' ? ['Preview ready. Nothing was sent.', 'Switch the test service to WhatsApp mode and pair a device to send a real test.']
+    : data.status === 'unknown' ? ['Delivery needs checking.', 'The send result is uncertain. Check the receiving phone and owner diagnostics before starting another order.']
+    : data.status === 'failed' ? labels.failed : labels[data.deliveryStatus] || labels.pending;
+  $('result-title').textContent = label[0]; $('result-detail').textContent = label[1];
+  $('message').textContent = data.message;
+}
+function trackReceipt(data) {
+  clearInterval(receiptTimer);
+  if (data.status !== 'submitted' || ['delivered','read','failed'].includes(data.deliveryStatus)) return;
+  let checks = 0;
+  receiptTimer = setInterval(async()=>{
+    try {
+      const response = await fetch(`./api/orders/${encodeURIComponent(data.id)}`,{headers:{'Idempotency-Key':pending.key,'X-Lab-Test-Token':$('access-code').value}});
+      if (response.ok) {
+        const updated = await response.json(); renderReceipt(updated);
+        if (['delivered','read','failed'].includes(updated.deliveryStatus)) clearInterval(receiptTimer);
+      }
+    } catch { /* Keep the existing unconfirmed state if the service is unreachable. */ }
+    if (++checks >= 20) clearInterval(receiptTimer);
+  },3000);
+}
 $('order-form').addEventListener('submit', async event => {
   event.preventDefault();
   if (submitting) return;
@@ -70,12 +101,9 @@ $('order-form').addEventListener('submit', async event => {
       if (response.status === 400) { pending = null; sessionStorage.removeItem('whatsapp-lab-pending'); }
       throw new Error(data.error || 'Unable to submit the test order.');
     }
-    $('order-form').hidden = true; $('receipt').hidden = false;
-    $('result-title').textContent = data.status === 'simulated' ? 'Preview ready. Nothing was sent.' : data.status === 'submitted' ? 'Submitted to WhatsApp.' : 'Delivery needs checking.';
-    $('result-detail').textContent = data.status === 'unknown' ? 'The connection ended before confirmation. Check the receiving WhatsApp before making another test order. This submission will not be resent automatically.' : data.status === 'submitted' ? 'WhatsApp returned a message ID. Confirm receipt on the owner’s phone; this is not a delivery or read confirmation.' : 'Switch the separate test service to WhatsApp mode and pair a device to try a real message.';
-    $('message').textContent = data.message;
+    renderReceipt(data); trackReceipt(data);
   } catch (error) { $('error').hidden = false; $('error').textContent = error.message + ' Retry with the same details to keep the same submission key.'; }
   finally { submitting=false; $('submit').textContent = 'Submit test order'; updateTotal(); }
 });
-$('another').addEventListener('click',()=>{pending=null;sessionStorage.removeItem('whatsapp-lab-pending');$('receipt').hidden=true;$('order-form').hidden=false;$('order-form').reset();updateTotal();});
+$('another').addEventListener('click',()=>{clearInterval(receiptTimer);pending=null;sessionStorage.removeItem('whatsapp-lab-pending');$('receipt').hidden=true;$('order-form').hidden=false;$('order-form').reset();updateTotal();});
 void start();

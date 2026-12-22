@@ -8,7 +8,12 @@ async function request(path, method='GET') {
 }
 function render(data) {
   $('status').textContent = `Mode: ${data.mode} · Connection: ${data.status}`;
-  $('receiver').textContent = data.receiverConfigured ? `Fixed receiver: ${data.receiverHint}` : 'Set LAB_RECIPIENT in .env before connecting.';
+  $('receiver').textContent = data.receiverConfigured ? `Fixed receiver: +${data.receiver || data.receiverHint} · Linked sender: ${data.sender ? '+' + data.sender : 'not connected'}` : 'Set LAB_RECIPIENT in .env before connecting.';
+  const diagnostics = document.getElementById('diagnostics');
+  diagnostics.textContent = [data.sameAccount ? 'Sender and receiver are the same account. Check its Message yourself chat; use a different sender to test incoming order notifications.' : '',
+    data.recipientRegistered === false ? 'The saved receiver could not be verified on WhatsApp.' : '',
+    data.lastSendError ? `Last send error: ${data.lastSendError.message}` : '',
+    ...(data.recentMessages || []).map(row=>`${row.messageId}: ${row.deliveryStatus}`)].filter(Boolean).join('\n') || 'No delivery receipts recorded in this service session yet.';
   $('connect').disabled = data.mode === 'dry-run' || !data.receiverConfigured || ['connected','connecting','pairing','reconnecting'].includes(data.status);
   $('qr').hidden = !data.qrImage;
   if (data.qrImage) $('qr').src = data.qrImage; else $('qr').removeAttribute('src');

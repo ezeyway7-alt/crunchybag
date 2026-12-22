@@ -53,8 +53,19 @@ export function createOrderService({ menu, transport, load = () => [], save = ()
   const orders = new Map(load().map(row => [row.key, row]));
   // A process may have stopped after WhatsApp accepted the message. Never resend it automatically.
   for (const row of orders.values()) if (row.status === 'sending') row.status = 'unknown';
+  transport.onDelivery?.(receipt => {
+    const row = [...orders.values()].find(row=>row.messageId === receipt.messageId);
+    if (!row) return;
+    row.deliveryStatus = receipt.deliveryStatus;
+    row.deliveryUpdatedAt = receipt.updatedAt;
+    save([...orders.values()]);
+  });
   let queue = Promise.resolve();
   return {
+    find(id,key) {
+      const row = orders.get(key);
+      return row?.id === id ? row : null;
+    },
     submit(input, key) {
       const task = queue.then(async () => {
         if (!/^[a-zA-Z0-9-]{16,80}$/.test(key || '')) throw new LabError('A valid Idempotency-Key is required.');
@@ -78,8 +89,10 @@ export function createOrderService({ menu, transport, load = () => [], save = ()
           })]);
           row.status = result.simulated ? 'simulated' : 'submitted';
           row.messageId = result.messageId ?? null;
-        } catch {
-          row.status = 'unknown';
+          row.deliveryStatus = result.simulated ? 'simulated' : transport.deliveryStatus?.(row.messageId)?.deliveryStatus || result.deliveryStatus || 'pending';
+        } catch (error) {
+          row.status = error.definitelyNotSent ? 'failed' : 'unknown';
+          row.deliveryStatus = row.status;
         } finally { clearTimeout(timeout); }
         save([...orders.values()]);
         return row;

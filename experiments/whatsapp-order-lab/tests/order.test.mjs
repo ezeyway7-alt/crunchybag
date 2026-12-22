@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createOrderService, buildOrder, recipientNumber } from '../domain.mjs';
 import { createLabServer } from '../server.mjs';
+import { createDeliveryTracker } from '../delivery.mjs';
 
 const menu = [{id:'burger',name:'Burger',price:250,prepMinutes:15}];
 const input = {table:'T-04',customer:'Test customer',notes:'No onion',items:[{id:'burger',quantity:2,price:1}]};
@@ -43,6 +44,35 @@ test('invalid products and quantities are rejected before sending',()=>{
   assert.throws(()=>buildOrder({...input,items:[{id:'burger',quantity:1},{id:'burger',quantity:1}]},menu));
   assert.equal(recipientNumber('+977 9800000000'),'9779800000000');
   assert.throws(()=>recipientNumber('not-a-number'));
+});
+
+test('delivery receipts distinguish a pending message ID from delivery and reading',()=>{
+  const tracker=createDeliveryTracker();
+  tracker.update('one','pending');
+  assert.equal(tracker.get('one').deliveryStatus,'pending');
+  tracker.messageUpdates([{key:{id:'one',fromMe:true},update:{status:2}}]);
+  assert.equal(tracker.get('one').deliveryStatus,'server-ack');
+  tracker.receiptUpdates([{key:{id:'one',fromMe:true},receipt:{receiptTimestamp:123}}]);
+  assert.equal(tracker.get('one').deliveryStatus,'delivered');
+  tracker.messageUpdates([{key:{id:'one',fromMe:true},update:{status:1}}]);
+  assert.equal(tracker.get('one').deliveryStatus,'delivered');
+  tracker.receiptUpdates([{key:{id:'one',fromMe:true},receipt:{readTimestamp:124}}]);
+  assert.equal(tracker.get('one').deliveryStatus,'read');
+  tracker.update('two','pending');
+  tracker.messageUpdates([{key:{id:'two',fromMe:true},update:{status:0}}]);
+  assert.equal(tracker.get('two').deliveryStatus,'failed');
+});
+
+test('receipt updates are saved against the correct order without sending again',async()=>{
+  let listener, saved;
+  const transport={ready:()=>true,send:async()=>({messageId:'message-1'}),onDelivery:callback=>{listener=callback;}};
+  const service=createOrderService({menu,transport,save:rows=>{saved=structuredClone(rows);}});
+  const row=await service.submit(input,'delivery-key-123456789');
+  assert.equal(row.deliveryStatus,'pending');
+  listener({messageId:'message-1',deliveryStatus:'delivered',updatedAt:new Date().toISOString()});
+  assert.equal(saved[0].deliveryStatus,'delivered');
+  assert.equal(service.find(row.id,'delivery-key-123456789').deliveryStatus,'delivered');
+  assert.equal(service.find(row.id,'another-key-123456789'),null);
 });
 
 test('HTTP flow is isolated, setup is protected, and JSON ledger survives restart', async t => {
