@@ -1,0 +1,6 @@
+[
+  {"id":"test-burger","name":"Crispy Chicken Burger","price":250,"prepMinutes":15,"category":"Burgers"},
+  {"id":"test-fries","name":"Classic Fries","price":150,"prepMinutes":8,"category":"Sides"},
+  {"id":"test-wings","name":"Spicy Wings (6 pcs)","price":350,"prepMinutes":18,"category":"Chicken"},
+  {"id":"test-lemonade","name":"Fresh Lemonade","price":100,"prepMinutes":5,"category":"Drinks"}
+]

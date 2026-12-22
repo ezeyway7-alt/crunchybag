@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Owner setup · WhatsApp Order Lab</title><link rel="stylesheet" href="/style.css"><script src="/setup.js" defer></script></head><body><main class="setup">
+<header><span class="badge">OWNER SETUP</span><a href="/">Customer test page ↗</a></header>
+<h1>Connect once.<br>Receive test orders.</h1><p class="intro">Link the sending WhatsApp account. Customers never need to pair a device or open WhatsApp.</p>
+<form id="unlock"><label>Setup token<input id="token" type="password" autocomplete="off" placeholder="Copy the token from the service terminal" required></label><button type="submit">Open connection controls</button></form>
+<section id="controls" hidden><p id="status" role="status"></p><p id="receiver"></p><button type="button" id="connect">Connect WhatsApp</button><img id="qr" alt="WhatsApp device pairing QR code" width="300" height="300" hidden><p id="instructions">On the sending phone: WhatsApp → Linked devices → Link a device. Scan this code. Keep this test service running.</p></section>
+<p id="error" role="alert" hidden></p><p class="muted">The destination is fixed in the service’s .env file. Pairing credentials stay in this test app’s private .local folder. This page is separate from existing table QR ordering.</p>
+</main></body></html>
