@@ -8,7 +8,12 @@ import { createTransport } from './whatsapp.mjs';
 
 const directory = dirname(fileURLToPath(import.meta.url));
 export function createLabServer({ mode = 'dry-run', recipient = '', dataDirectory = join(directory, '.local'),
-  adminToken = randomBytes(24).toString('hex'), transport: suppliedTransport } = {}) {
+  adminToken = randomBytes(24).toString('hex'), publicOrigin = '', testToken = '', transport: suppliedTransport } = {}) {
+  if (publicOrigin && (new URL(publicOrigin).origin !== publicOrigin || !publicOrigin.startsWith('https://')))
+    throw new Error('LAB_PUBLIC_ORIGIN must be an HTTPS origin without a trailing slash.');
+  if (publicOrigin && (adminToken.length < 24 || testToken.length < 24))
+    throw new Error('Public testing requires distinct LAB_ADMIN_TOKEN and LAB_TEST_TOKEN values of at least 24 characters.');
+  if (publicOrigin && adminToken === testToken) throw new Error('Owner and customer test tokens must be different.');
   const menu = JSON.parse(readFileSync(join(directory, 'menu.json'), 'utf8'));
   const transport = suppliedTransport ?? createTransport({mode, recipient, authDirectory:join(dataDirectory, 'whatsapp-session')});
   mkdirSync(dataDirectory, {recursive:true, mode:0o700});
@@ -31,19 +36,26 @@ export function createLabServer({ mode = 'dry-run', recipient = '', dataDirector
       const host = request.headers.host || '';
       if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) throw new LabError('This test service only accepts localhost requests.', 403);
       const url = new URL(request.url, `http://${host}`);
-      if (request.headers.origin && request.headers.origin !== url.origin) throw new LabError('Cross-origin requests are disabled.', 403);
+      const allowedOrigin = publicOrigin || url.origin;
+      if (request.headers.origin && request.headers.origin !== allowedOrigin) throw new LabError('Cross-origin requests are disabled.', 403);
       if (url.pathname.startsWith('/api/admin/')) {
         const token = Buffer.from((request.headers.authorization || '').replace(/^Bearer /, ''));
         const expected = Buffer.from(adminToken);
         if (token.length !== expected.length || !timingSafeEqual(token, expected)) throw new LabError('Enter the setup token printed in the terminal.', 401);
       }
       if (request.method === 'GET' && url.pathname === '/api/menu') return json(200, {items:menu});
-      if (request.method === 'GET' && url.pathname === '/api/status') return json(200, transport.status());
+      if (request.method === 'GET' && url.pathname === '/api/status') return json(200, {...transport.status(),requiresAccessCode:!!publicOrigin});
       if (request.method === 'GET' && url.pathname === '/api/admin/status') return json(200, transport.adminStatus());
       if (request.method === 'POST') {
         if (!String(request.headers['content-type']).startsWith('application/json')) throw new LabError('Use a JSON request.', 415);
         if (url.pathname === '/api/admin/connect') { await transport.connect(); return json(202, transport.adminStatus()); }
         if (url.pathname === '/api/orders') {
+          if (publicOrigin) {
+            const supplied = Buffer.from(request.headers['x-lab-test-token'] || '');
+            const expected = Buffer.from(testToken);
+            if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected))
+              throw new LabError('Enter the test access code supplied by the restaurant owner.', 401);
+          }
           if (Date.now() - windowStarted > 60000) { windowStarted = Date.now(); submissions = 0; }
           if (++submissions > 10) throw new LabError('Test limit reached. Wait one minute before submitting again.', 429);
           const chunks = []; let size = 0;
@@ -60,10 +72,10 @@ export function createLabServer({ mode = 'dry-run', recipient = '', dataDirector
         }
       }
       const assets = {'/':'index.html', '/setup':'setup.html', '/app.js':'app.js', '/setup.js':'setup.js', '/style.css':'style.css'};
-      if (request.method === 'GET' && assets[url.pathname]) {
+      if (['GET','HEAD'].includes(request.method) && assets[url.pathname]) {
         const name = assets[url.pathname];
         response.writeHead(200, {'Content-Type':name.endsWith('.html')?'text/html; charset=utf-8':name.endsWith('.css')?'text/css':'text/javascript'});
-        return response.end(readFileSync(join(directory, 'public', name)));
+        return response.end(request.method === 'HEAD' ? undefined : readFileSync(join(directory, 'public', name)));
       }
       json(404, {error:'Test route not found.'});
     } catch (error) {
@@ -79,11 +91,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const port = Number(process.env.LAB_PORT || 3199);
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('LAB_PORT must be between 1024 and 65535.');
   const {server, adminToken} = createLabServer({mode:process.env.LAB_MODE || 'dry-run', recipient:process.env.LAB_RECIPIENT || '',
+    publicOrigin:process.env.LAB_PUBLIC_ORIGIN || '', testToken:process.env.LAB_TEST_TOKEN || '',
     ...(process.env.LAB_DATA_DIR ? {dataDirectory:process.env.LAB_DATA_DIR} : {}),
     ...(process.env.LAB_ADMIN_TOKEN ? {adminToken:process.env.LAB_ADMIN_TOKEN} : {})});
   server.listen(port, '127.0.0.1', () => {
     console.log(`\nCustomer test page: http://127.0.0.1:${port}/\nOwner pairing page: http://127.0.0.1:${port}/setup`);
-    console.log(`Owner setup token: ${adminToken}\nMode: ${process.env.LAB_MODE || 'dry-run'}\nExisting Crunchy Bag order routes are not connected to this service.\n`);
+    console.log(`Owner setup token: ${process.env.LAB_ADMIN_TOKEN ? 'see LAB_ADMIN_TOKEN in the private .env file' : adminToken}\nMode: ${process.env.LAB_MODE || 'dry-run'}\nExisting Crunchy Bag order routes are not connected to this service.\n`);
   });
   for (const signal of ['SIGINT','SIGTERM']) process.on(signal, () => {
     server.close(() => process.exit(0));

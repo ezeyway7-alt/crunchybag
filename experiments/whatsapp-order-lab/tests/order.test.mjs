@@ -72,3 +72,31 @@ test('HTTP flow is isolated, setup is protected, and JSON ledger survives restar
   base=await start();
   assert.equal((await (await fetch(base+'/api/orders',options)).json()).id,order.id);
 });
+
+test('public deployment requires private test code and accepts only its configured origin',async t=>{
+  const directory=mkdtempSync(join(tmpdir(),'crunchy-wa-public-'));
+  let sends=0;
+  const transport={ready:()=>true,status:()=>({mode:'dry-run',ready:true}),adminStatus:()=>({qrImage:'private'}),
+    send:async()=>{sends++;return {simulated:true};},connect:async()=>{},close:()=>{}};
+  const options={publicOrigin:'https://crunchybag.com',adminToken:'owner-token-at-least-24-chars',
+    testToken:'tester-token-at-least-24-chars',dataDirectory:directory,transport};
+  assert.throws(()=>createLabServer({...options,testToken:''}),/requires/);
+  const {server}=createLabServer(options);
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(async()=>{await new Promise(resolve=>server.close(resolve));rmSync(directory,{recursive:true,force:true});});
+  const base=`http://127.0.0.1:${server.address().port}`;
+  const status=await(await fetch(base+'/api/status')).json();
+  assert.equal(status.requiresAccessCode,true);
+  const request={method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':'public-test-key-12345',Origin:'https://crunchybag.com'},
+    body:JSON.stringify({table:'T-04',items:[{id:'test-burger',quantity:1}]})};
+  assert.equal((await fetch(base+'/api/orders',request)).status,401);
+  assert.equal(sends,0);
+  request.headers['X-Lab-Test-Token']=options.testToken;
+  assert.equal((await fetch(base+'/api/orders',{...request,headers:{...request.headers,Origin:'https://other.example'}})).status,403);
+  assert.equal((await fetch(base+'/api/orders',request)).status,200);
+  assert.equal(sends,1);
+  const page=await fetch(base+'/setup');
+  assert.equal(page.status,200);
+  assert.match(await page.text(),/src="\.\/setup.js"/);
+  assert.equal((await fetch(base+'/setup',{method:'HEAD'})).status,200);
+});

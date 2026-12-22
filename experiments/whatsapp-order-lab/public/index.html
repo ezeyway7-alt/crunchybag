@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Crunchy Bag · WhatsApp Order Lab</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Crunchy Bag · WhatsApp Order Lab</title><link rel="stylesheet" href="./style.css"><script src="./app.js" defer></script></head>
 <body><main>
-  <header><span class="badge">SEPARATE TEST PAGE</span><a href="/setup">Owner setup ↗</a></header>
+  <header><span class="badge">SEPARATE TEST PAGE</span><a href="./setup">Owner setup ↗</a></header>
   <h1>Your table.<br>Your favourites.</h1><p class="intro">Try a dummy order sent straight to the restaurant’s WhatsApp. You stay on this page.</p>
   <p id="connection" role="status">Checking test service…</p>
   <form id="order-form">
+    <label id="access-code-field" hidden>Test access code<input id="access-code" type="password" autocomplete="off" placeholder="Provided by the owner for this test"></label>
     <div class="fields"><label>Table number<input id="table" name="table" placeholder="e.g. T-04" maxlength="32" required></label><label>Your name <small>optional</small><input id="customer" name="customer" maxlength="80" placeholder="Your name"></label></div>
     <h2>Test menu</h2><p class="muted">Sample items and prices, separate from the restaurant menu.</p><div id="menu" class="menu"></div>
     <label>Order notes <small>optional</small><textarea id="notes" name="notes" maxlength="400" placeholder="e.g. Less spicy, no onion" rows="3"></textarea></label>

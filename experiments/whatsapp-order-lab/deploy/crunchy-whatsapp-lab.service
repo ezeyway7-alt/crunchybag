@@ -1,0 +1,23 @@
+[Unit]
+Description=Crunchy Bag isolated WhatsApp order test service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/crunchybag/experiments/whatsapp-order-lab
+EnvironmentFile=/opt/crunchybag/experiments/whatsapp-order-lab/.env
+ExecStart=/usr/bin/node server.mjs
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/crunchybag/experiments/whatsapp-order-lab/.local
+
+[Install]
+WantedBy=multi-user.target

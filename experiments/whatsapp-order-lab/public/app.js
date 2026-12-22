@@ -10,17 +10,19 @@ function updateTotal() {
 }
 async function status() {
   try {
-    const response = await fetch('/api/status');
+    const response = await fetch('./api/status');
     if (!response.ok) throw new Error();
     const data = await response.json();
     ready = data.ready;
+    $('access-code-field').hidden = !data.requiresAccessCode;
+    $('access-code').required = !!data.requiresAccessCode;
     $('connection').textContent = data.mode === 'dry-run' ? 'Dry run · message preview only, nothing is sent.' : data.ready ? `WhatsApp connected · fixed receiver ${data.receiverHint}` : 'Waiting for the owner to pair WhatsApp on the setup page.';
     updateTotal();
   } catch { ready = false; $('connection').textContent = 'Test service is offline.'; $('submit').disabled = true; }
 }
 async function start() {
   try {
-    const response = await fetch('/api/menu');
+    const response = await fetch('./api/menu');
     if (!response.ok) throw new Error('Unable to load the dummy menu.');
     menu = (await response.json()).items;
     for (const item of menu) {
@@ -62,7 +64,7 @@ $('order-form').addEventListener('submit', async event => {
   $('submit').disabled = true;
   $('submit').textContent = 'Submitting…';
   try {
-    const response = await fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':pending.key},body:pending.body});
+    const response = await fetch('./api/orders',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':pending.key,'X-Lab-Test-Token':$('access-code').value},body:pending.body});
     const data = await response.json();
     if (!response.ok) {
       if (response.status === 400) { pending = null; sessionStorage.removeItem('whatsapp-lab-pending'); }

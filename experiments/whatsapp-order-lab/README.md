@@ -4,6 +4,11 @@ A separate test server and dummy customer page. This folder does not import the
 Crunchy Bag frontend, Django backend, menu API, table links, checkout, payments,
 POS or kitchen. It has its own package.json, port, menu and local state.
 
+**Deploying the main site alone will not publish `/setup`.** To run this lab on
+crunchybag.com, follow [the separate VPS deployment steps](deploy/DEPLOYMENT.md).
+They add its own Node service and `/whatsapp-lab/` Nginx location, with an optional
+`/setup` redirect. No production ordering routes are replaced.
+
 ## Run a preview
 
 Requires Node.js 22 or newer. In PowerShell:
@@ -55,9 +60,10 @@ for this local experiment, not a production session architecture.
 
 ## Isolation and delivery behavior
 
-- Listens only on `127.0.0.1`. It is not deployed at crunchybag.com and is not
-  exposed to other phones or the internet. A phone-accessible version requires
-  a separate deliberate deployment with authentication and HTTPS.
+- Listens only on `127.0.0.1`. It is not automatically deployed by the main site
+  build. The optional Nginx configuration exposes only `/whatsapp-lab/` over
+  HTTPS; that mode requires `LAB_PUBLIC_ORIGIN`, an owner token and a separate
+  customer test code. Keep the Node port private.
 - The private pairing QR requires the setup token. It is not the existing table
   QR, and customers never see or need it. Do not share `.env` or `.local`.
 - Test orders are stored in `.local/orders.json` only. No real restaurant order
