@@ -35,6 +35,8 @@ export const StaffTableGrid: React.FC<Props> = ({
   onOpenBillingForOrder,
   onOpenManageTables,
 }) => {
+  posMeta = String(posMeta?.outlet_id) === String(outlet) ? posMeta : null;
+  orders = orders.filter(order => String(order.outletId) === String(outlet));
   const allTables: string[] = (posMeta?.tables || []).map((t: any) => t.table_number);
   const tableOrderMap: Record<string, Order> = {};
   (posMeta?.tables || []).forEach((table: any) => {

@@ -461,6 +461,7 @@ export function usePosSession() {
       .get<PosMeta>(posPath(outlet, "meta/"), { signal: controller.signal })
       .then((v) => {
         if (live) {
+          if (String(v.outlet_id) !== outlet) throw new Error('Table configuration belongs to a different outlet.');
           setMeta(v);
           setError("");
         }
@@ -475,7 +476,7 @@ export function usePosSession() {
   }, [enabled, outlet, authUser?.id, revision]);
   return {
     outlet,
-    meta,
+    meta: enabled && String(meta?.outlet_id) === outlet ? meta : null,
     revision,
     menuRevision,
     refresh,

@@ -23,6 +23,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { useApp } from "../../context/AppContext";
+import { useCatalog } from "../../context/useCatalog";
 import { Order, OrderStatus } from "../../types";
 import { CrunchyLogo } from "../common/CrunchyLogo";
 import { Skeleton } from "../common/Skeleton";
@@ -44,16 +45,14 @@ interface TvOrderDisplayPortalProps {
 
 export const TvOrderDisplayPortal: React.FC<TvOrderDisplayPortalProps> = ({ onClose }) => {
   const {
-    products,
-    categories,
     currentOutlet,
     updateOrderStatus,
     setActivePortal,
-    isLoadingSkeleton,
   } = useApp();
 
   const outletParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('outlet_id') : null;
   const effectiveOutletId = outletParam || String(currentOutlet?.id || '1');
+  const { products, categories, catalogLoading: isLoadingSkeleton } = useCatalog(effectiveOutletId, 'tv', false, () => {});
 
   const [orders,setOrders] = useState<Order[]>([]);
   const [lastKitchenCall,setLastKitchenCall] = useState<CallingAnnouncement|null>(null);
@@ -140,7 +139,7 @@ export const TvOrderDisplayPortal: React.FC<TvOrderDisplayPortalProps> = ({ onCl
 
   // Build a category-interleaved rotation so each TV page represents different categories.
   const showcaseProducts = useMemo(() => {
-    const availableProducts = products.filter((product) => product.isAvailable);
+    const availableProducts = products.filter((product) => product.isAvailable && product.showOnPos !== false);
     const productGroups = new Map<string, typeof availableProducts>();
 
     for (const product of availableProducts) {

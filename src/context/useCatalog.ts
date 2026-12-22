@@ -18,9 +18,9 @@ export function useCatalog(outletId: string, portal: string, tableMode: boolean,
   const deadline = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const reloadRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const isAdminRoute = typeof window !== 'undefined' && (/^\/(admin|superadmin|brand|outlet|dashboard)/i.test(window.location.pathname) || window.location.pathname.startsWith('/admin'));
-  const isManagementPortal = portal === 'admin' || isAdminRoute;
+  const isManagementPortal = portal !== 'tv' && (portal === 'admin' || isAdminRoute);
   const management = isManagementPortal && !!authStorage.getAccessToken();
-  const channel = portal === 'kiosk' ? 'kiosk' : portal === 'staff' || portal === 'admin' || isManagementPortal ? 'pos' : (tableMode || portal === 'table-qr') ? 'qr' : 'web';
+  const channel = portal === 'tv' ? 'tv' : portal === 'kiosk' ? 'kiosk' : portal === 'staff' || portal === 'admin' || isManagementPortal ? 'pos' : (tableMode || portal === 'table-qr') ? 'qr' : 'web';
 
   const sharedMenu = management && catalogScope === 'web';
   const catalogPath = (path: string, outlet: string) => baseCatalogPath(path, outlet) + (sharedMenu ? '&menu_scope=web' : '');
@@ -233,8 +233,9 @@ export function useCatalog(outletId: string, portal: string, tableMode: boolean,
   };
   const deleteTimePricing = (id: string) => quiet(() => apiClient.delete(catalogPath(`schedules/${id}/`, effectiveOutletId)));
   const toggleTimePricing = (id: string) => quiet(() => apiClient.patch(catalogPath(`schedules/${id}/`, effectiveOutletId), { is_active: !timePricingSchedules.find(s => s.id === id)?.isActive }));
+  const currentSnapshot = lastSnapshot.current?.scope === snapshotScope;
   return {
-    catalogScope, setCatalogScope, categories, products, setProducts, timePricingSchedules, catalogLoading, catalogError, createCategory, setCategoryArchived, deleteCategory,
+    catalogScope, setCatalogScope, categories: currentSnapshot ? categories : [], products: currentSnapshot ? products : [], setProducts, timePricingSchedules, catalogLoading: catalogLoading || !currentSnapshot && !catalogError, catalogError, createCategory, setCategoryArchived, deleteCategory,
     createProduct, updateProductFull, deleteProduct, toggleProductAvailability, saveTimePricing, deleteTimePricing, toggleTimePricing
   };
 }

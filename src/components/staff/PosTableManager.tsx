@@ -43,9 +43,10 @@ export function PosTableManager({ session, onClose }: PosTableManagerProps) {
   const { addToast, orders } = useApp();
   const command = usePosCommand(session);
 
-  const groups = session.meta?.table_groups || [];
-  const rawTables = session.meta?.tables || [];
-  const rawInactiveTables = session.meta?.inactive_tables || [];
+  const meta = String(session.meta?.outlet_id) === session.outlet ? session.meta : null;
+  const groups = meta?.table_groups || [];
+  const rawTables = meta?.tables || [];
+  const rawInactiveTables = meta?.inactive_tables || [];
 
   // Merge active and inactive tables into a single unified list
   const tables: TableItem[] = useMemo(() => {
@@ -111,6 +112,19 @@ export function PosTableManager({ session, onClose }: PosTableManagerProps) {
   const [qrError, setQrError] = useState("");
   const [qrBusy, setQrBusy] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  useEffect(() => {
+    setNewLabel('');
+    setNewSection('');
+    setNewGroupName('');
+    setSelectedSectionFilter('ALL');
+    setSearchQuery('');
+    setEditingTableId(null);
+    setDeletingTableId(null);
+    setQrModalTable(null);
+    setQrData(null);
+    setQrError('');
+  }, [session.outlet]);
 
   // Close on Escape key
   useEffect(() => {
@@ -750,7 +764,7 @@ export function PosTableManager({ session, onClose }: PosTableManagerProps) {
           ) : (
             filteredTables.map((table) => {
               const isEditing = editingTableId === table.id;
-              const isOccupied = Boolean(table.active_order_id) || Boolean(orders.find(o => isSameTable(o.tableNumber, table.table_number) && !['COMPLETED', 'CANCELLED'].includes(o.status) && !((o.isBilled && o.paymentStatus === 'PAID') || (o as any)._posOrder?.settlement === 'PAID')));
+              const isOccupied = Boolean(table.active_order_id) || Boolean(orders.find(o => String(o.outletId) === session.outlet && isSameTable(o.tableNumber, table.table_number) && !['COMPLETED', 'CANCELLED'].includes(o.status) && !((o.isBilled && o.paymentStatus === 'PAID') || (o as any)._posOrder?.settlement === 'PAID')));
 
               return (
                 <div

@@ -359,6 +359,35 @@ async function setup(page: Page) {
 
 const addBurger = (page: Page) => page.getByRole('button', { name: /Test Burger/ }).click();
 
+test('table manager clears the previous outlet tables while the next outlet loads', async ({page}) => {
+  const state = await setup(page);
+  state.tables.push({id:1,table_number:'Main branch table',capacity:4,section:'Main hall'});
+  for (const socket of state.sockets) socket.send(JSON.stringify({event_type:'MENU_UPDATED',revision:2}));
+  await page.getByRole('button', {name:/Manage Floors & Tables/}).click();
+  await expect(page.getByText('Main branch table', {exact:true}).first()).toBeVisible();
+  let release: () => void = () => {};
+  const delayed = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/v1/orders/pos/meta/**', async route => {
+    const outlet = new URL(route.request().url()).searchParams.get('outlet_id');
+    if (outlet !== '2') return route.fallback();
+    await delayed;
+    await route.fulfill({json:{outlet_id:2,outlet_name:'Outlet B',
+      tables:[{id:2,table_number:'Outlet B table',capacity:2,section:'Patio'}],
+      inactive_tables:[],table_groups:[{id:2,name:'Patio'}],
+      permissions:{orders:true,billing:true,kitchen:true},fulfillment_modes:['TAKEAWAY','DINE_IN'],
+      payment_methods:['CASH'],accepting_orders:true}});
+  });
+  await page.evaluate(() => {
+    localStorage.setItem('crunchy_auth_outlet', JSON.stringify({id:2,name:'Outlet B',branch_code:'B'}));
+    window.dispatchEvent(new CustomEvent('crunchy:outlet_change'));
+  });
+  await expect(page.getByText('Main branch table', {exact:true})).toHaveCount(0);
+  release();
+  await page.getByRole('button', {name:/Manage Floors & Tables/}).click();
+  await expect(page.getByText('Outlet B table', {exact:true}).first()).toBeVisible();
+  await expect(page.getByText('Main branch table', {exact:true})).toHaveCount(0);
+});
+
 test('customer accounts receive credit, recover a lost response, and refresh the directory', async ({ page }) => {
   await setup(page);
   let received = 0, lost = true;
