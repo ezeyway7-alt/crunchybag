@@ -108,6 +108,7 @@ export function PosTableManager({ session, onClose }: PosTableManagerProps) {
 
   // QR Modal State
   const [qrModalTable, setQrModalTable] = useState<TableItem | null>(null);
+  const [qrChannel, setQrChannel] = useState<'standard'|'whatsapp'>('standard');
   const [qrData, setQrData] = useState<{ image: string; url: string; table_number: string } | null>(null);
   const [qrError, setQrError] = useState("");
   const [qrBusy, setQrBusy] = useState(false);
@@ -151,7 +152,8 @@ export function PosTableManager({ session, onClose }: PosTableManagerProps) {
   }, [groups, newSection]);
 
   // Fetch QR Code for a table
-  const loadQrForTable = async (table: TableItem) => {
+  const loadQrForTable = async (table: TableItem, channel: 'standard'|'whatsapp' = 'standard') => {
+    setQrChannel(channel);
     setQrModalTable(table);
     setQrData(null);
     setQrError("");
@@ -159,7 +161,7 @@ export function PosTableManager({ session, onClose }: PosTableManagerProps) {
     setCopiedLink(false);
 
     try {
-      const data = await apiClient.get<any>(`/tables/${table.id}/qr/?outlet_id=${session.outlet}`);
+      const data = await apiClient.get<any>(`/tables/${table.id}/${channel==='whatsapp'?'whatsapp-qr':'qr'}/?outlet_id=${session.outlet}`);
       setQrData(data);
     } catch (err: any) {
       setQrError(extractErrorMessage(err));
@@ -262,7 +264,7 @@ export function PosTableManager({ session, onClose }: PosTableManagerProps) {
             <div class="table-badge">${tableName}</div>
             <img src="${data.image}" class="qr-img" alt="QR Code for ${tableName}" />
             <div class="instructions">Scan to View Menu & Order</div>
-            <div class="sub">Point your phone camera to browse dishes, add combos, and order directly to kitchen!</div>
+            <div class="sub">${qrChannel === 'whatsapp' ? 'Browse this outlet?s menu and send your table order to the restaurant on WhatsApp.' : 'Point your phone camera to browse dishes, add combos, and order directly to kitchen!'}</div>
             <div class="footer-url">${data.url}</div>
           </div>
           <script>
@@ -922,6 +924,9 @@ export function PosTableManager({ session, onClose }: PosTableManagerProps) {
                           <QrCode className="w-3.5 h-3.5 text-amber-400" />
                           <span>QR & Print</span>
                         </button>
+                        <button type="button" onClick={()=>loadQrForTable(table,'whatsapp')}
+                          className="px-2 py-1 bg-emerald-950 border border-emerald-700 text-emerald-300 text-xs font-bold"
+                          title="Separate QR that sends table orders to the owner on WhatsApp">WhatsApp QR</button>
 
                         {/* 2. Edit / Change Name */}
                         <button
@@ -994,7 +999,7 @@ export function PosTableManager({ session, onClose }: PosTableManagerProps) {
               <div className="flex items-center gap-2">
                 <QrCode className="w-4 h-4 text-amber-400" />
                 <h3 className="text-xs font-black uppercase text-white tracking-wide">
-                  Table {qrModalTable.table_number} QR Slip
+                  Table {qrModalTable.table_number} {qrChannel==='whatsapp'?'WhatsApp ':''}QR Slip
                 </h3>
               </div>
               <button
@@ -1020,7 +1025,7 @@ export function PosTableManager({ session, onClose }: PosTableManagerProps) {
                 <p className="text-[11px]">{qrError}</p>
                 <button
                   type="button"
-                  onClick={() => loadQrForTable(qrModalTable)}
+                  onClick={() => loadQrForTable(qrModalTable,qrChannel)}
                   className="px-2 py-1 bg-zinc-900 border border-zinc-700 text-xs text-white"
                 >
                   Retry

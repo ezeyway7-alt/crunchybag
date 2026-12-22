@@ -5,10 +5,12 @@ import { dirname, join } from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createOrderService, LabError } from './domain.mjs';
 import { createTransport } from './whatsapp.mjs';
+import { createRealMenu, realOrderMessage } from './real-menu.mjs';
 
 const directory = dirname(fileURLToPath(import.meta.url));
 export function createLabServer({ mode = 'dry-run', recipient = '', dataDirectory = join(directory, '.local'),
-  adminToken = randomBytes(24).toString('hex'), publicOrigin = '', testToken = '', transport: suppliedTransport } = {}) {
+  adminToken = randomBytes(24).toString('hex'), publicOrigin = '', testToken = '', transport: suppliedTransport,
+  catalog: suppliedCatalog, catalogOrigin = 'http://127.0.0.1:8010', catalogHost = 'crunchybag.com' } = {}) {
   if (publicOrigin && (new URL(publicOrigin).origin !== publicOrigin || !publicOrigin.startsWith('https://')))
     throw new Error('LAB_PUBLIC_ORIGIN must be an HTTPS origin without a trailing slash.');
   if (publicOrigin && (adminToken.length < 24 || testToken.length < 24))
@@ -24,7 +26,12 @@ export function createLabServer({ mode = 'dry-run', recipient = '', dataDirector
       writeFileSync(ledger + '.tmp', JSON.stringify(rows, null, 2), {mode:0o600});
       renameSync(ledger + '.tmp', ledger);
     }});
-  let windowStarted = Date.now(), submissions = 0;
+  const catalog = suppliedCatalog || createRealMenu({origin:catalogOrigin,host:catalogHost});
+  const realLedger = join(dataDirectory,'whatsapp-table-orders.json');
+  const realService = createOrderService({transport,prepare:input=>catalog.prepare(input),format:realOrderMessage,referencePrefix:'WA',
+    load:()=>existsSync(realLedger)?JSON.parse(readFileSync(realLedger,'utf8')):[],
+    save:rows=>{writeFileSync(realLedger+'.tmp',JSON.stringify(rows,null,2),{mode:0o600});renameSync(realLedger+'.tmp',realLedger);}});
+  let windowStarted = Date.now(), submissions = 0, quotes = 0;
   const receiptData = row => ({id:row.id,status:row.status,message:row.message,totalAmount:row.totalAmount,
     deliveryStatus:row.deliveryStatus || (row.status === 'simulated' ? 'simulated' : 'pending')});
   const server = createServer(async (request, response) => {
@@ -48,6 +55,12 @@ export function createLabServer({ mode = 'dry-run', recipient = '', dataDirector
       if (request.method === 'GET' && url.pathname === '/api/menu') return json(200, {items:menu});
       if (request.method === 'GET' && url.pathname === '/api/status') return json(200, {...transport.status(),requiresAccessCode:!!publicOrigin});
       if (request.method === 'GET' && url.pathname === '/api/admin/status') return json(200, transport.adminStatus());
+      if (request.method === 'GET' && url.pathname === '/api/table-context') return json(200,await catalog.context(url.searchParams.get('token')));
+      if (request.method === 'GET' && url.pathname.startsWith('/api/table-orders/')) {
+        const row = realService.find(url.pathname.slice('/api/table-orders/'.length),request.headers['idempotency-key']);
+        if (!row) throw new LabError('Order not found for this submission.',404);
+        return json(200,receiptData(row));
+      }
       if (url.pathname === '/api/orders' || url.pathname.startsWith('/api/orders/')) {
         if (publicOrigin) {
           const supplied = Buffer.from(request.headers['x-lab-test-token'] || '');
@@ -64,19 +77,20 @@ export function createLabServer({ mode = 'dry-run', recipient = '', dataDirector
       if (request.method === 'POST') {
         if (!String(request.headers['content-type']).startsWith('application/json')) throw new LabError('Use a JSON request.', 415);
         if (url.pathname === '/api/admin/connect') { await transport.connect(); return json(202, transport.adminStatus()); }
-        if (url.pathname === '/api/orders') {
-          if (Date.now() - windowStarted > 60000) { windowStarted = Date.now(); submissions = 0; }
-          if (++submissions > 10) throw new LabError('Test limit reached. Wait one minute before submitting again.', 429);
+        if (['/api/orders','/api/table-quote','/api/table-orders'].includes(url.pathname)) {
+          if (Date.now() - windowStarted > 60000) { windowStarted = Date.now(); submissions = 0; quotes = 0; }
+          if (url.pathname==='/api/table-quote' ? ++quotes>120 : ++submissions>20) throw new LabError('Please wait one minute before trying again.', 429);
           const chunks = []; let size = 0;
           for await (const chunk of request) {
             size += chunk.length;
-            if (size > 8192) throw new LabError('Order is too large.', 413);
+            if (size > 32768) throw new LabError('Order is too large.', 413);
             chunks.push(chunk);
           }
           let input;
           try { input = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
           catch { throw new LabError('Invalid JSON.'); }
-          const row = await service.submit(input, request.headers['idempotency-key']);
+          if (url.pathname === '/api/table-quote') return json(200,await catalog.quote(input));
+          const row = await (url.pathname === '/api/table-orders' ? realService : service).submit(input, request.headers['idempotency-key']);
           return json(200, receiptData(row));
         }
       }
@@ -88,7 +102,7 @@ export function createLabServer({ mode = 'dry-run', recipient = '', dataDirector
       }
       json(404, {error:'Test route not found.'});
     } catch (error) {
-      if (!response.headersSent) json(error.status || 500, {error:error instanceof LabError ? error.message : 'The test service could not complete this request. Check its configuration and connection.'});
+      if (!response.headersSent) json(error.status || 500, {error:error instanceof LabError ? error.message : 'The test service could not complete this request. Check its configuration and connection.',...(error.code?{code:error.code}:{})});
       else response.end();
     }
   });
@@ -101,6 +115,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('LAB_PORT must be between 1024 and 65535.');
   const {server, adminToken} = createLabServer({mode:process.env.LAB_MODE || 'dry-run', recipient:process.env.LAB_RECIPIENT || '',
     publicOrigin:process.env.LAB_PUBLIC_ORIGIN || '', testToken:process.env.LAB_TEST_TOKEN || '',
+    catalogOrigin:process.env.LAB_CATALOG_ORIGIN || 'http://127.0.0.1:8010', catalogHost:process.env.LAB_CATALOG_HOST || 'crunchybag.com',
     ...(process.env.LAB_DATA_DIR ? {dataDirectory:process.env.LAB_DATA_DIR} : {}),
     ...(process.env.LAB_ADMIN_TOKEN ? {adminToken:process.env.LAB_ADMIN_TOKEN} : {})});
   server.listen(port, '127.0.0.1', () => {

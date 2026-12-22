@@ -15,6 +15,7 @@ export default defineConfig(() => {
     server: {
       allowedHosts: true,
       proxy: {
+        '/whatsapp-lab': {target: process.env.VITE_WHATSAPP_LAB_ORIGIN || 'http://127.0.0.1:3199', changeOrigin:true, rewrite:path=>path.replace(/^\/whatsapp-lab/,'')},
         '/ws': { target: backend, ws: true, changeOrigin: true },
         '/media': { target: backend, changeOrigin: true },
         '/api': {

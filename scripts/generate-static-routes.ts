@@ -71,6 +71,13 @@ const STATIC_ROUTES: RouteSEO[] = [
     description: 'Scan your table QR code at Crunchy Bag to browse dishes, customize items, and order directly from your smartphone.',
   },
   {
+    path: '/whatsapp-table',
+    noIndex: true,
+    title: 'Table ordering | Crunchy Bag',
+    h1: 'Order from your table',
+    description: 'Browse your outlet menu and send your table order to the restaurant on WhatsApp.',
+  },
+  {
     path: '/tv',
     title: 'Kitchen Order Status Screen | Crunchy Bag TV Display',
     h1: 'Live Kitchen Display & Customer Pickup Screen',

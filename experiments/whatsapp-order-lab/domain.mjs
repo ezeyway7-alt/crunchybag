@@ -49,7 +49,8 @@ export function messageText(order) {
     '', 'Dummy test only. No POS ticket, kitchen order, payment or table session was created.'].join('\n');
 }
 
-export function createOrderService({ menu, transport, load = () => [], save = () => {} }) {
+export function createOrderService({ menu, transport, load = () => [], save = () => {}, prepare,
+  format = messageText, referencePrefix = 'TEST' }) {
   const orders = new Map(load().map(row => [row.key, row]));
   // A process may have stopped after WhatsApp accepted the message. Never resend it automatically.
   for (const row of orders.values()) if (row.status === 'sending') row.status = 'unknown';
@@ -69,17 +70,18 @@ export function createOrderService({ menu, transport, load = () => [], save = ()
     submit(input, key) {
       const task = queue.then(async () => {
         if (!/^[a-zA-Z0-9-]{16,80}$/.test(key || '')) throw new LabError('A valid Idempotency-Key is required.');
-        const order = buildOrder(input, menu);
-        const fingerprint = createHash('sha256').update(JSON.stringify(order)).digest('hex');
+        const identity = prepare ? input : buildOrder(input, menu);
+        const fingerprint = createHash('sha256').update(JSON.stringify(identity)).digest('hex');
         const previous = orders.get(key);
         if (previous) {
           if (previous.fingerprint !== fingerprint) throw new LabError('This submission key was used for a different order.', 409);
           return previous;
         }
         if (!transport.ready()) throw new LabError('The owner must connect WhatsApp on the setup page before sending.', 503);
-        const row = { ...order, id: `TEST-${randomUUID().slice(0, 8).toUpperCase()}`, createdAt: new Date().toISOString(),
+        const order = prepare ? await prepare(input) : identity;
+        const row = { ...order, id: `${referencePrefix}-${randomUUID().slice(0, 8).toUpperCase()}`, createdAt: new Date().toISOString(),
           key, fingerprint, status: 'sending' };
-        row.message = messageText(row);
+        row.message = format(row);
         orders.set(key, row);
         save([...orders.values()]);
         let timeout;

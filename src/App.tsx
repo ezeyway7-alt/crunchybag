@@ -13,6 +13,7 @@ const WaiterPortal = React.lazy(() => import("./components/staff/WaiterPortal").
 const RiderPortal = React.lazy(() => import("./components/staff/RiderPortal").then(module => ({ default: module.RiderPortal })));
 const KioskPortal = React.lazy(() => import("./components/kiosk/KioskPortal").then(module => ({ default: module.KioskPortal })));
 const TableQrPortal = React.lazy(() => import("./components/customer/TableQrPortal").then(module => ({ default: module.TableQrPortal })));
+const WhatsAppTablePortal = React.lazy(() => import("./components/customer/WhatsAppTablePortal").then(module => ({ default: module.WhatsAppTablePortal })));
 const TvOrderDisplayPortal = React.lazy(() => import("./components/tv/TvOrderDisplayPortal").then(module => ({ default: module.TvOrderDisplayPortal })));
 import { UnifiedLoginModal } from "./components/auth/UnifiedLoginModal";
 import { ToastContainer } from "./components/common/ToastContainer";
@@ -314,6 +315,9 @@ const AppContent: React.FC = () => {
 };
 
 export default function App() {
+  if (typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/whatsapp-table') {
+    return <React.Suspense fallback={<div role="status" className="p-8 text-zinc-300">Loading table menu…</div>}><WhatsAppTablePortal /></React.Suspense>;
+  }
   return (
     <AuthProvider>
       <AppProvider>
