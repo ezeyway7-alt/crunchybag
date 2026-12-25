@@ -545,7 +545,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     let mounted = true;
 
+    const isOperationalRoute = () => {
+      if (typeof window === "undefined") return false;
+      const p = window.location.pathname.toLowerCase();
+      return /^\/(admin|superadmin|brand|outlet|dashboard|pos|kds|waiter|rider|kiosk|table-qr|tv|login)/.test(p);
+    };
+
     const handleOutletSync = () => {
+      if (!isOperationalRoute()) return;
       const saved = authStorage.getOutlet();
       const user = authStorage.getUser();
       const userAssigned = (user as any)?.assigned_outlet || (user as any)?.outlet;
@@ -588,15 +595,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             operatingHours: "10:00 AM – 11:30 PM",
             estimatedPrepTimeMin: 15,
             serviceModes: ["Dine-in", "Takeaway", "Delivery"],
+            isMainBranch: Boolean(b.is_main_branch),
           }));
           setOutlets(mapped);
 
-          // Auto-select or hydrate currentOutlet to the user's branch
+          // Customer website always uses the main branch; operational portals use the assigned/selected branch
           setCurrentOutlet((prev) => {
+            const mainBranch = mapped.find((o) => o.isMainBranch) || mapped[0];
+            if (!isOperationalRoute()) {
+              return {
+                ...prev,
+                ...mainBranch,
+              };
+            }
             const saved = authStorage.getOutlet();
             const user = authStorage.getUser();
-            const targetId = normalizeOutletId(saved?.id || user?.outlet_id || prev.id || "1");
-            const matched = mapped.find((o) => o.id === targetId) || mapped[0];
+            const targetId = normalizeOutletId(saved?.id || user?.outlet_id || prev.id || mainBranch.id);
+            const matched = mapped.find((o) => o.id === targetId) || mainBranch;
             return {
               ...prev,
               id: matched.id,
@@ -604,6 +619,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               code: matched.code || prev.code,
               address: matched.address || prev.address,
               phone: matched.phone || prev.phone,
+              isMainBranch: matched.isMainBranch,
             };
           });
         }

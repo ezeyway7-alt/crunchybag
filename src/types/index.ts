@@ -42,6 +42,7 @@ export interface Outlet {
   operatingHours: string;
   estimatedPrepTimeMin: number;
   serviceModes?: string[];
+  isMainBranch?: boolean;
 }
 
 export type DietaryTag = "Halal" | "Spicy" | "Vegetarian" | "Chef's Choice" | "Popular";
